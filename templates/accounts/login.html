@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}Iniciar Sesion{% endblock %}
+
+{% block content %}
+<div class="login-wrapper">
+  <div class="card login-card">
+    <div class="login-icon">&#128274;</div>
+    <h2>Iniciar Sesion</h2>
+
+    <div id="alert" class="alert alert-error"></div>
+
+    <form id="login-form">
+      <div class="form-group">
+        <label for="username">Usuario</label>
+        <input type="text" id="username" name="username" required autocomplete="username">
+      </div>
+      <div class="form-group">
+        <label for="password">Contrasena</label>
+        <input type="password" id="password" name="password" required autocomplete="current-password">
+      </div>
+      <button type="submit" class="btn btn-primary btn-block" id="btn-login">
+        Ingresar
+      </button>
+    </form>
+
+    <!-- Crypto debug panel -->
+    <div class="crypto-panel" id="crypto-log">
+      <div style="color: #94a3b8; margin-bottom: 0.5rem;">Comunicacion cifrada AES-256-CBC</div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const cryptoLog = document.getElementById("crypto-log");
+
+  function logCrypto(label, plain, encrypted) {
+    const entry = document.createElement("div");
+    entry.className = "entry";
+    entry.innerHTML = `
+      <span class="label">${label}</span><br>
+      <span class="decrypted">Plain: ${plain}</span><br>
+      <span class="encrypted">Cifrado: ${encrypted.substring(0, 60)}...</span>
+    `;
+    cryptoLog.appendChild(entry);
+    cryptoLog.scrollTop = cryptoLog.scrollHeight;
+  }
+
+  document.getElementById("login-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const alert = document.getElementById("alert");
+    alert.style.display = "none";
+
+    const btn = document.getElementById("btn-login");
+    btn.innerHTML = '<span class="spinner"></span> Cifrando...';
+    btn.disabled = true;
+
+    const payload = {
+      username: document.getElementById("username").value,
+      password: document.getElementById("password").value,
+    };
+
+    // Show encryption in panel
+    const plainStr = JSON.stringify(payload);
+    const encryptedStr = CryptoUtils.encrypt(payload);
+    logCrypto("REQUEST", plainStr, encryptedStr);
+
+    try {
+      const res = await ApiClient.post("/api/login/", payload);
+
+      // Show response decryption
+      logCrypto("RESPONSE", JSON.stringify(res.data), "(descifrado del servidor)");
+
+      if (res.data.success) {
+        alert.className = "alert alert-success";
+        alert.textContent = res.data.message;
+        alert.style.display = "block";
+        setTimeout(() => window.location.href = "/users/", 500);
+      } else {
+        alert.className = "alert alert-error";
+        alert.textContent = res.data.message;
+        alert.style.display = "block";
+      }
+    } catch (err) {
+      alert.className = "alert alert-error";
+      alert.textContent = "Error de conexion";
+      alert.style.display = "block";
+    }
+
+    btn.innerHTML = "Ingresar";
+    btn.disabled = false;
+  });
+</script>
+{% endblock %}

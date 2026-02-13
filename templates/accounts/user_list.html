@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}Usuarios{% endblock %}
+
+{% block content %}
+<div class="container">
+  <div class="card">
+    <div class="card-header">
+      <h2>Usuarios</h2>
+      <a href="{% url 'accounts:user_create_page' %}" class="btn btn-primary">+ Nuevo usuario</a>
+    </div>
+
+    <div id="alert" class="alert"></div>
+
+    <div class="table-wrapper">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Usuario</th>
+            <th>Nombre</th>
+            <th>Email</th>
+            <th>Telefono</th>
+            <th>Estado</th>
+            <th>Acciones</th>
+          </tr>
+        </thead>
+        <tbody id="user-table-body">
+          <tr><td colspan="7" style="text-align:center; color:var(--muted)">Cargando...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Crypto debug panel -->
+    <div class="crypto-panel" id="crypto-log">
+      <div style="color: #94a3b8; margin-bottom: 0.5rem;">Trafico cifrado AES-256-CBC</div>
+    </div>
+  </div>
+</div>
+
+<!-- Delete confirmation modal -->
+<div class="modal-overlay" id="delete-modal">
+  <div class="modal">
+    <h3>Confirmar eliminacion</h3>
+    <p>Estas seguro de eliminar al usuario <strong id="delete-username"></strong>?</p>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeDeleteModal()">Cancelar</button>
+      <button class="btn btn-danger" id="btn-confirm-delete">Eliminar</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const tbody = document.getElementById("user-table-body");
+  const cryptoLog = document.getElementById("crypto-log");
+  let deleteUserId = null;
+
+  function logCrypto(label, data) {
+    const entry = document.createElement("div");
+    entry.className = "entry";
+    const text = typeof data === "object" ? JSON.stringify(data) : data;
+    entry.innerHTML = `<span class="label">${label}:</span> <span class="decrypted">${text.substring(0, 80)}${text.length > 80 ? "..." : ""}</span>`;
+    cryptoLog.appendChild(entry);
+    cryptoLog.scrollTop = cryptoLog.scrollHeight;
+  }
+
+  async function loadUsers() {
+    try {
+      const res = await ApiClient.get("/api/users/");
+      const users = res.data.users;
+      logCrypto("Decrypted user list", `${users.length} usuarios recibidos`);
+
+      if (users.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:var(--muted)">No hay usuarios</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = users.map(u => `
+        <tr>
+          <td>${u.id}</td>
+          <td><strong>${u.username}</strong></td>
+          <td>${u.first_name} ${u.last_name}</td>
+          <td>${u.email || "-"}</td>
+          <td>${u.phone || "-"}</td>
+          <td><span class="badge ${u.is_active ? "badge-active" : "badge-inactive"}">${u.is_active ? "Activo" : "Inactivo"}</span></td>
+          <td class="actions">
+            <a href="/users/${u.id}/edit/" class="btn btn-primary btn-sm">Editar</a>
+            <button class="btn btn-danger btn-sm" onclick="openDeleteModal(${u.id}, '${u.username}')">Eliminar</button>
+          </td>
+        </tr>
+      `).join("");
+    } catch (err) {
+      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:var(--danger)">Error al cargar</td></tr>';
+    }
+  }
+
+  function openDeleteModal(id, username) {
+    deleteUserId = id;
+    document.getElementById("delete-username").textContent = username;
+    document.getElementById("delete-modal").classList.add("active");
+  }
+
+  function closeDeleteModal() {
+    deleteUserId = null;
+    document.getElementById("delete-modal").classList.remove("active");
+  }
+
+  document.getElementById("btn-confirm-delete").addEventListener("click", async () => {
+    if (!deleteUserId) return;
+    const res = await ApiClient.post(`/api/users/${deleteUserId}/delete/`, {});
+    logCrypto("Delete response", res.data);
+    closeDeleteModal();
+    loadUsers();
+  });
+
+  loadUsers();
+</script>
+{% endblock %}
